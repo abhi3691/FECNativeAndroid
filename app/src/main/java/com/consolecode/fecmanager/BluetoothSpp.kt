@@ -55,8 +55,13 @@ class BluetoothSpp(private val adapter: BluetoothAdapter?) {
     }
 
     suspend fun readLine(): String? = withContext(Dispatchers.IO) {
-        val line = incomingLines.poll(250, TimeUnit.MILLISECONDS)
-        if (line.isNullOrEmpty()) null else line
+        while (isConnected()) {
+            val line = incomingLines.poll(250, TimeUnit.MILLISECONDS)
+            if (line == null) continue
+            if (line.isEmpty()) return@withContext null
+            return@withContext line
+        }
+        null
     }
 
     @SuppressLint("MissingPermission")

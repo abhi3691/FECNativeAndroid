@@ -101,13 +101,15 @@ class FecViewModel(
 
                 while (bluetooth.isConnected()) {
 
-                    val message = bluetooth.readLine() ?: break
+                    val message = bluetooth.readLine()
 
-                    withContext(Dispatchers.Main) {
-                        status = "Arduino: $message"
+                    if (message != null) {
+                        withContext(Dispatchers.Main) {
+                            status = "Arduino: $message"
+                        }
+
+                        handleArduinoMessage(message.trim())
                     }
-
-                    handleArduinoMessage(message.trim())
                 }
 
             } catch (e: Exception) {
