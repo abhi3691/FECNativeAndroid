@@ -23,9 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 // =====================================================
 // VIEW MODEL
@@ -96,6 +94,7 @@ class FecViewModel(
         tapListenerRunning = true
 
         viewModelScope.launch {
+            var terminalStatus: String? = null
 
             try {
 
@@ -104,23 +103,19 @@ class FecViewModel(
                     val message = bluetooth.readLine()
 
                     if (message != null) {
-                        withContext(Dispatchers.Main) {
-                            status = "Arduino: $message"
-                        }
-
                         handleArduinoMessage(message.trim())
                     }
                 }
 
             } catch (e: Exception) {
 
-                status = "Bluetooth error: ${e.message}"
+                terminalStatus = "Tap processing failed: ${e.message ?: "unknown error"}"
 
             } finally {
 
                 tapListenerRunning = false
                 connected = false
-                status = "Bluetooth disconnected"
+                status = terminalStatus ?: "Bluetooth disconnected"
             }
         }
     }
@@ -129,12 +124,21 @@ class FecViewModel(
 
     private suspend fun handleArduinoMessage(message: String) {
 
-        val parts = message.split(",")
+        val parts = message.split(",").map { it.trim() }
 
-        if (parts.size != 3 || parts[0] != "TAP") return
+        if (parts.firstOrNull() != "TAP") {
+            status = "Unrecognized Arduino message: $message"
+            return
+        }
+
+        if (parts.size != 3 || parts[1].isBlank() || parts[2].isBlank()) {
+            status = "Invalid TAP message. Expected TAP,<requestId>,<UID>"
+            return
+        }
 
         val requestId = parts[1]
         val uid = parts[2].replace(" ", "").uppercase()
+        status = "Card tapped: $uid"
 
         val card = dao.getCard(uid)
         val cost = gameCost
