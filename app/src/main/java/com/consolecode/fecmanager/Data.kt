@@ -29,6 +29,12 @@ data class SettingEntity(@PrimaryKey val key: String, val value: String)
 
 @Dao
 interface FecDao {
+    fun cards(): Flow<List<CardEntity>> = observeCards()
+
+    fun transactions(): Flow<List<TransactionEntity>> = observeTransactions()
+
+    fun totalBalance(): Flow<Long> = observeTotalBalance()
+
     @Query("SELECT * FROM cards ORDER BY createdAt DESC")
     fun observeCards(): Flow<List<CardEntity>>
 
@@ -43,6 +49,37 @@ interface FecDao {
 
     @Query("DELETE FROM cards WHERE uid = :uid")
     suspend fun deleteCard(uid: String)
+
+    @Transaction
+    suspend fun debitGame(uid: String, cost: Long): Boolean {
+        return try {
+            debitForGame(uid, cost)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun saveCard(card: CardEntity) {
+        if (getCard(card.uid) == null) {
+            insertCard(card)
+        } else {
+            updateCard(card)
+        }
+    }
+
+    suspend fun recharge(uid: String, amount: Long): Boolean {
+        return try {
+            recharge(uid, amount, "")
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun setSetting(setting: SettingEntity) {
+        putSetting(setting)
+    }
 
     @Query("SELECT COUNT(*) FROM cards")
     suspend fun cardCount(): Int

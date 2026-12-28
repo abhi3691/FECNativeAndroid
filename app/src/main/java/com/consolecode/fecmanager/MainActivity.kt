@@ -53,8 +53,8 @@ class FecViewModel(
 
     init {
         viewModelScope.launch {
-            gameCost = dao.getSetting("game_cost") ?: 10L
-            dao.setSetting(SettingEntity("game_cost", gameCost))
+            gameCost = dao.getSetting("game_cost")?.toLongOrNull() ?: 10L
+            dao.setSetting(SettingEntity("game_cost", gameCost.toString()))
         }
     }
 
@@ -224,7 +224,7 @@ class FecViewModel(
             dao.saveCard(
                 CardEntity(
                     uid = normalized,
-                    name = name,
+                    label = name,
                     balance = balance,
                     active = true
                 )
@@ -299,7 +299,7 @@ class FecViewModel(
         viewModelScope.launch {
 
             dao.setSetting(
-                SettingEntity("game_cost", value)
+                SettingEntity("game_cost", value.toString())
             )
 
             gameCost = value
@@ -391,16 +391,15 @@ class MainActivity : ComponentActivity() {
 
         val manager = getSystemService(
             Context.BLUETOOTH_SERVICE
-        ) as BluetoothManager
+        ) as? BluetoothManager
 
-        bluetoothAdapter = manager.adapter
+        bluetoothAdapter = manager?.adapter
 
         val database = FecDatabase.get(this)
 
         viewModel = FecViewModel(
             database.dao(),
-            BluetoothSpp(bluetoothAdapter
-                ?: throw IllegalStateException("Bluetooth unavailable"))
+            BluetoothSpp(bluetoothAdapter)
         )
 
         requestBluetoothPermissions()
@@ -750,7 +749,7 @@ fun FecDashboard(
                 ) {
 
                     Text(
-                        card.name.ifBlank { "Unnamed card" },
+                        card.label.ifBlank { "Unnamed card" },
                         style = MaterialTheme.typography.titleMedium
                     )
 
@@ -818,7 +817,7 @@ fun FecDashboard(
                             "dd-MM-yyyy HH:mm:ss",
                             java.util.Locale.getDefault()
                         ).format(
-                            java.util.Date(transaction.timestamp)
+                            java.util.Date(transaction.createdAt)
                         )
                     )
                 }

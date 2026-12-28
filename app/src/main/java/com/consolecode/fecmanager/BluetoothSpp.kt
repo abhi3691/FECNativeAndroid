@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.UUID
 
 class BluetoothSpp(private val adapter: BluetoothAdapter?) {
@@ -18,10 +20,43 @@ class BluetoothSpp(private val adapter: BluetoothAdapter?) {
 
     @Volatile private var socket: BluetoothSocket? = null
     @Volatile private var readerThread: Thread? = null
+    private val incomingLines = LinkedBlockingQueue<String>()
 
     @SuppressLint("MissingPermission")
     suspend fun pairedDevices(): List<BluetoothDevice> = withContext(Dispatchers.IO) {
         adapter?.bondedDevices?.toList()?.sortedBy { it.name ?: it.address } ?: emptyList()
+    }
+
+    @SuppressLint("MissingPermission")
+    suspend fun connect(device: BluetoothDevice) = withContext(Dispatchers.IO) {
+        disconnect()
+        incomingLines.clear()
+        adapter?.cancelDiscovery()
+        val s = device.createRfcommSocketToServiceRecord(SPP_UUID)
+        s.connect()
+        socket = s
+        readerThread = Thread {
+            try {
+                val reader = BufferedReader(InputStreamReader(s.inputStream, Charsets.UTF_8))
+                while (!Thread.currentThread().isInterrupted && s.isConnected) {
+                    val line = reader.readLine() ?: break
+                    incomingLines.offer(line.trim())
+                }
+            } catch (_: Exception) {
+                incomingLines.offer("")
+            } finally {
+                try { s.close() } catch (_: Exception) {}
+                if (socket === s) socket = null
+            }
+        }.apply {
+            name = "FEC-HC05-reader"
+            start()
+        }
+    }
+
+    suspend fun readLine(): String? = withContext(Dispatchers.IO) {
+        val line = incomingLines.poll(250, TimeUnit.MILLISECONDS)
+        if (line.isNullOrEmpty()) null else line
     }
 
     @SuppressLint("MissingPermission")
